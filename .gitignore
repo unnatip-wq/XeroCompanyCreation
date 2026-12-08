@@ -1,0 +1,6 @@
+node_modules/
+.env
+tokens.json
+.browser-profile/
+runs/
+.planning/

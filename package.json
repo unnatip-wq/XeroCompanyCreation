@@ -1,0 +1,18 @@
+{
+  "name": "xero-seed",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Creates Xero test organisations and seeds them with contacts, invoices, bills, payments, credit notes and manual journals.",
+  "type": "module",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "create-orgs": "node src/create-orgs.js",
+    "connect": "node src/connect.js",
+    "plan": "node src/seed.js --all --dry-run",
+    "seed": "node src/seed.js",
+    "cleanup": "node src/cleanup.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.49.1"
+  }
+}

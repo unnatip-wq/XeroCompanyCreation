@@ -1,0 +1,26 @@
+{
+  "organisations": [
+    {
+      "key": "uk",
+      "name": "Nexus Holdings UK Ltd",
+      "country": "United Kingdom",
+      "baseCurrency": "GBP",
+      "foreignCurrencies": ["USD", "EUR", "INR"],
+      "foreignContactShare": 0.4
+    },
+    {
+      "key": "us",
+      "name": "Nexus Trading US Inc",
+      "country": "United States",
+      "baseCurrency": "USD",
+      "foreignCurrencies": []
+    },
+    {
+      "key": "in",
+      "name": "Nexus Services India Pvt Ltd",
+      "country": "India",
+      "baseCurrency": "INR",
+      "foreignCurrencies": []
+    }
+  ]
+}

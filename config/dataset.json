@@ -1,0 +1,22 @@
+{
+  "monthsBack": 6,
+  "invoicesPerOrg": 60,
+  "billsPerOrg": 45,
+  "customers": 15,
+  "suppliers": 10,
+  "paymentTermsDays": [14, 30, 45],
+  "statusMix": {
+    "paid": 0.35,
+    "partPaid": 0.15,
+    "overdue": 0.2,
+    "current": 0.15,
+    "awaitingApproval": 0.05,
+    "draft": 0.1
+  },
+  "linesPerDocument": [1, 3],
+  "quantity": [1, 10],
+  "unitPrice": [50, 2500],
+  "currencyScale": { "GBP": 1, "USD": 1.25, "EUR": 1.15, "INR": 100 },
+  "creditNotes": { "customer": 6, "supplier": 4, "allocatedShare": 0.5 },
+  "manualJournals": { "monthlyAccrualWithReversal": true, "accrualRange": [500, 5000], "draftAtEnd": true }
+}
