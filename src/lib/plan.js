@@ -1,4 +1,5 @@
 import { makeRng, addDays, addMonths, endOfMonth, daysBetween, minIso } from './util.js';
+import { applyTracking } from './tracking.js';
 import { CUSTOMER_NAMES, SUPPLIER_NAMES, SALES_ITEMS, PURCHASE_ITEMS, nameList } from './catalog.js';
 
 // Plan category -> Xero invoice status. Paid/overdue/current are all AUTHORISED; payments and dates make the difference.
@@ -55,7 +56,7 @@ function buildPayments(rng, category, date, dueDate, today) {
   return [];
 }
 
-function buildLines(rng, ds, items, currency) {
+export function buildLines(rng, ds, items, currency) {
   const scale = ds.currencyScale[currency] ?? 1;
   return Array.from({ length: rng.int(...ds.linesPerDocument) }, () => ({
     description: rng.pick(items),
@@ -74,8 +75,8 @@ function buildContacts(rng, org, names, count, prefix) {
   return contacts;
 }
 
-function buildDocs(rng, { type, total, contacts, ds, start, today, items }) {
-  const counts = splitCounts(total, ds.statusMix);
+function buildDocs(rng, { type, total, contacts, ds, statusMix, start, today, items }) {
+  const counts = splitCounts(total, statusMix);
   const categories = rng.shuffle(Object.entries(counts).flatMap(([k, n]) => Array(n).fill(k)));
   const prefix = type === 'ACCREC' ? 'INV' : 'BILL';
   return categories
@@ -111,7 +112,7 @@ function buildCreditNotes(rng, { type, count, share, docs, contacts, ds, start, 
     .map((c, i) => ({ key: `${prefix}-${String(i + 1).padStart(3, '0')}`, ...c }));
 }
 
-function buildJournals(rng, ds, org, start, today) {
+function buildJournals(rng, ds, org, start, today, historical) {
   const cfg = ds.manualJournals;
   const scale = ds.currencyScale[org.baseCurrency] ?? 1;
   const out = [];
@@ -124,27 +125,36 @@ function buildJournals(rng, ds, org, start, today) {
       if (reversal <= today) out.push({ kind: 'reversal', status: 'POSTED', date: reversal, amount, narration: `Reversal of accrual ${period}` });
     }
   }
-  if (cfg.draftAtEnd) {
+  if (cfg.draftAtEnd && !historical) {
     out.push({ kind: 'accrual', status: 'DRAFT', date: today, amount: Math.round(rng.int(...cfg.accrualRange) * scale), narration: 'Draft accrual (pending review)' });
   }
   return out.map((j, i) => ({ key: `MJ-${String(i + 1).padStart(3, '0')}`, ...j }));
 }
 
-export function buildPlan({ org, ds, today, seed }) {
+const AVG_DAYS_PER_MONTH = 30.44;
+
+/**
+ * `from` overrides the default window of `monthsBack`; volumes scale with the window length.
+ * `historical` (window ends before the real today) uses `historicalStatusMix`: nothing can be "not yet due".
+ */
+export function buildPlan({ org, ds, today, seed, from, historical = false, volume = 1 }) {
   const rng = makeRng(`${seed}:${org.key}`);
-  const start = addMonths(today, -ds.monthsBack);
+  const start = from ?? addMonths(today, -ds.monthsBack);
+  const scale = (from ? daysBetween(start, today) / AVG_DAYS_PER_MONTH / ds.monthsBack : 1) * volume;
+  const scaled = (n) => Math.max(1, Math.round(n * scale));
+  const statusMix = historical ? ds.historicalStatusMix : ds.statusMix;
   // Contact currencies must not change between runs: existing contacts are reused by name.
   const contactRng = makeRng(`contacts:${org.key}`);
   const customers = buildContacts(contactRng, org, CUSTOMER_NAMES, ds.customers, 'C');
   const suppliers = buildContacts(contactRng, org, SUPPLIER_NAMES, ds.suppliers, 'S');
   const common = { ds, start, today };
-  const invoices = buildDocs(rng, { ...common, type: 'ACCREC', total: ds.invoicesPerOrg, contacts: customers, items: SALES_ITEMS });
-  const bills = buildDocs(rng, { ...common, type: 'ACCPAY', total: ds.billsPerOrg, contacts: suppliers, items: PURCHASE_ITEMS });
+  const invoices = buildDocs(rng, { ...common, statusMix, type: 'ACCREC', total: scaled(ds.invoicesPerOrg), contacts: customers, items: SALES_ITEMS });
+  const bills = buildDocs(rng, { ...common, statusMix, type: 'ACCPAY', total: scaled(ds.billsPerOrg), contacts: suppliers, items: PURCHASE_ITEMS });
   const creditNotes = [
-    ...buildCreditNotes(rng, { ...common, type: 'ACCRECCREDIT', count: ds.creditNotes.customer, share: ds.creditNotes.allocatedShare, docs: invoices, contacts: customers, items: SALES_ITEMS }),
-    ...buildCreditNotes(rng, { ...common, type: 'ACCPAYCREDIT', count: ds.creditNotes.supplier, share: ds.creditNotes.allocatedShare, docs: bills, contacts: suppliers, items: PURCHASE_ITEMS }),
+    ...buildCreditNotes(rng, { ...common, type: 'ACCRECCREDIT', count: scaled(ds.creditNotes.customer), share: ds.creditNotes.allocatedShare, docs: invoices, contacts: customers, items: SALES_ITEMS }),
+    ...buildCreditNotes(rng, { ...common, type: 'ACCPAYCREDIT', count: scaled(ds.creditNotes.supplier), share: ds.creditNotes.allocatedShare, docs: bills, contacts: suppliers, items: PURCHASE_ITEMS }),
   ];
-  const journals = buildJournals(rng, ds, org, start, today);
+  const journals = buildJournals(rng, ds, org, start, today, historical);
   const currencies = [...new Set([org.baseCurrency, ...customers.map((c) => c.currency), ...suppliers.map((c) => c.currency)])];
-  return { org, start, today, seed, currencies, contacts: [...customers, ...suppliers], invoices: [...invoices, ...bills], creditNotes, journals };
+  return applyTracking({ org, start, today, seed, currencies, contacts: [...customers, ...suppliers], invoices: [...invoices, ...bills], creditNotes, journals }, seed);
 }

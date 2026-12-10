@@ -44,7 +44,51 @@ Scopes: Xero apps created since March 2026 must use granular scopes
 (`accounting.invoices accounting.payments accounting.manualjournals`). The old
 `accounting.transactions` scope is rejected with "invalid_scope".
 
-Seed options: `--seed <text>` reproduces an identical dataset; `--today YYYY-MM-DD` shifts the period.
+Seed options: `--seed <text>` reproduces an identical dataset; `--today YYYY-MM-DD` shifts the period;
+`--from YYYY-MM-DD` sets the start date instead of "6 months before `--today`" (volumes scale with the length).
+
+**Back-filling older history** without overlapping an existing run: end the window the day before the
+existing data starts. If the window ends before today, `historicalStatusMix` is used (mostly paid, some
+part paid/overdue, a few awaiting approval/draft, nothing "not yet due") and no draft journal is added.
+
+```bash
+npm run seed -- --all --from 2024-01-01 --today 2026-06-07 --seed backfill2024
+```
+
+`--volume <factor>` multiplies the document counts (e.g. `0.25` for a lighter run over a long window).
+
+## Repeating invoices and bills
+
+```bash
+npm run repeating -- --all            # or --org uk; add --dry-run to preview
+```
+
+Creates Xero repeating templates starting today: 5 sales invoices per org, every 2 weeks
+(`repeating.schedule` in `config/dataset.json`: unit `WEEKLY`/`MONTHLY`, period N). About 40% never end,
+the rest end on `repeating.endDate` (2028-12-31); about 20% generate drafts, the rest approved invoices.
+Lines carry tracking, so every generated invoice is tracked. Xero itself creates each copy on its date;
+a trial org that has expired (read-only) stops generating. Cleanup deletes the templates, which stops
+future copies; copies already generated stay (search Xero for the run tag to find them).
+
+Xero's API cannot create repeating **bills** ("Repeating invoice not of valid type for creation"), so the
+same command pre-creates bills instead: `repeating.scheduledBillSuppliers` (4) suppliers each get the same
+bill on the same schedule from today until `repeating.endDate`, as individual future-dated bills (one
+supplier's are drafts). They cannot be never-ending. `--only invoices` or `--only bills` runs one half.
+
+## Tracking categories
+
+Each org in `config/orgs.json` has two tracking categories (Xero's maximum): **Region** (its own regions)
+and **Department** (shared). The seed creates any category or option that is missing, then tags
+invoice/bill lines, credit-note lines and both lines of each manual journal. `trackingShare` (0.85) is the
+chance each category is set on a line, so some lines carry one category or none ("Unassigned" in reports).
+`summary.csv` shows the tracking Xero holds next to the planned tracking.
+
+Paid invoices and bills cannot be edited in Xero, so older runs cannot be re-tagged; tracked data comes
+from new runs, for example:
+
+```bash
+npm run seed -- --all --from 2024-01-01 --volume 0.25 --seed tracking
+```
 
 ## What a run leaves behind
 
@@ -67,5 +111,5 @@ it can be searched for in Xero.
 - Taxes use each account's default tax rate. Journals are no-tax accruals with reversals.
 - Foreign-currency rates come from Xero's own daily rates.
 - Cleanup removes allocations and payments, voids or deletes credit notes, invoices and
-  journals, and keeps contacts and seed accounts.
+  journals, and keeps contacts, seed accounts and tracking categories.
 - Rate limit: about 60 calls a minute per org; one org takes about 1–2 minutes.

@@ -45,26 +45,31 @@ async function main() {
 
   // Allocation IDs are read back from Xero rather than trusted from the create response.
   const allocations = [];
-  for (const cnId of new Set(data.allocations.map((a) => a.CreditNoteID))) {
+  for (const cnId of new Set((data.allocations ?? []).map((a) => a.CreditNoteID))) {
     const { CreditNotes: [cn] } = await xero.get(`CreditNotes/${cnId}`);
     for (const a of cn?.Allocations ?? []) if (a.AllocationID) allocations.push({ cnId, id: a.AllocationID });
   }
   await each(allocations, (a) => xero.del(`CreditNotes/${a.cnId}/Allocations/${a.id}`), 'allocations removed');
-  await each(data.payments, (p) => xero.post(`Payments/${p.PaymentID}`, { Status: 'DELETED' }), 'payments deleted');
-  if (data.creditNotes.length) {
+  await each(data.payments ?? [], (p) => xero.post(`Payments/${p.PaymentID}`, { Status: 'DELETED' }), 'payments deleted');
+  if (data.creditNotes?.length) {
     await setStatus(xero, 'CreditNotes', 'CreditNotes', data.creditNotes, 'CreditNoteID', () => 'VOIDED');
   }
-  if (data.invoices.length) {
+  if (data.invoices?.length) {
     await setStatus(xero, 'Invoices', 'Invoices', data.invoices, 'InvoiceID',
       (r) => (r.status === 'AUTHORISED' ? 'VOIDED' : 'DELETED'));
   }
   // Xero needs the full journal body to change its status.
-  await each(data.journals, async (j) => {
+  await each(data.journals ?? [], async (j) => {
     const { ManualJournals: [mj] } = await xero.get(`ManualJournals/${j.ManualJournalID}`);
     await xero.post(`ManualJournals/${j.ManualJournalID}`, {
       ManualJournals: [{ ...mj, Status: mj.Status === 'POSTED' ? 'VOIDED' : 'DELETED' }],
     });
   }, 'journals voided/deleted');
+
+  if (data.repeatingInvoices?.length) {
+    // Deleting a template stops future generation; invoices Xero already generated stay.
+    await setStatus(xero, 'RepeatingInvoices', 'RepeatingInvoices', data.repeatingInvoices, 'RepeatingInvoiceID', () => 'DELETED');
+  }
 
   data.cleanedAt = new Date().toISOString();
   fs.writeFileSync(file, JSON.stringify(data, null, 2));

@@ -1,5 +1,6 @@
 import { chunk, toCents, fromCents } from './util.js';
 import { itemErrors } from './xero-client.js';
+import { trackingField } from './tracking.js';
 
 const BATCH = 50;
 
@@ -58,7 +59,7 @@ export async function createInvoices(xero, plan, ctx) {
       Reference: `${runTag} ${d.key}`,
       ...(d.type === 'ACCPAY' ? { InvoiceNumber: `${runTag}-${d.key}` } : {}),
       LineItems: d.lines.map((l) => ({
-        Description: l.description, Quantity: l.quantity, UnitAmount: l.unitAmount, AccountCode: lineAccount(d, l, accounts),
+        Description: l.description, Quantity: l.quantity, UnitAmount: l.unitAmount, AccountCode: lineAccount(d, l, accounts), ...trackingField(l.tracking),
       })),
     }));
     const res = await xero.put('Invoices?summarizeErrors=false', { Invoices: payload });
@@ -114,13 +115,13 @@ function creditNotePayload(cn, ctx, state) {
   const account = cn.type === 'ACCRECCREDIT' ? accounts.sales : accounts.expenses[0];
   const base = { Type: cn.type, Contact: { ContactID: contactIds[cn.contactKey] }, Date: cn.date, Status: 'AUTHORISED', CurrencyCode: cn.currency, Reference: `${runTag} ${cn.key}` };
   if (!cn.against) {
-    return { ...base, LineAmountTypes: 'Exclusive', LineItems: cn.lines.map((l) => ({ Description: `Credit - ${l.description}`, Quantity: l.quantity, UnitAmount: l.unitAmount, AccountCode: account })) };
+    return { ...base, LineAmountTypes: 'Exclusive', LineItems: cn.lines.map((l) => ({ Description: `Credit - ${l.description}`, Quantity: l.quantity, UnitAmount: l.unitAmount, AccountCode: account, ...trackingField(l.tracking) })) };
   }
   const target = state[cn.against];
   if (!target || target.dueCents <= 0) return null;
   // Tax-inclusive so the credit total equals the amount we allocate.
   const cents = Math.max(100, Math.round((target.dueCents * cn.pctOfDue) / 100));
-  return { ...base, LineAmountTypes: 'Inclusive', LineItems: [{ Description: `Credit against ${target.number}`, Quantity: 1, UnitAmount: fromCents(Math.min(cents, target.dueCents)), AccountCode: account }] };
+  return { ...base, LineAmountTypes: 'Inclusive', LineItems: [{ Description: `Credit against ${target.number}`, Quantity: 1, UnitAmount: fromCents(Math.min(cents, target.dueCents)), AccountCode: account, ...trackingField(cn.tracking) }] };
 }
 
 export async function createCreditNotes(xero, plan, ctx, state) {
@@ -165,8 +166,8 @@ export async function createJournals(xero, plan, ctx) {
     return {
       Narration: `${j.narration} [${runTag}]`, Date: j.date, Status: j.status, LineAmountTypes: 'NoTax',
       JournalLines: [
-        { LineAmount: sign * j.amount, AccountCode: accounts.expenses[0], Description: j.narration },
-        { LineAmount: -sign * j.amount, AccountCode: accounts.accruals, Description: j.narration },
+        { LineAmount: sign * j.amount, AccountCode: accounts.expenses[0], Description: j.narration, ...trackingField(j.tracking) },
+        { LineAmount: -sign * j.amount, AccountCode: accounts.accruals, Description: j.narration, ...trackingField(j.tracking) },
       ],
     };
   });
@@ -185,12 +186,14 @@ export async function createJournals(xero, plan, ctx) {
   process.stdout.write(`  manual journals: ${ok}/${plan.journals.length} created\n`);
 }
 
+const describeTracking = (lines = []) => lines.map((l) => (l.Tracking ?? []).map((t) => `${t.Name}=${t.Option}`).join('; ')).join(' | ');
+
 /** Reads the final state back from Xero so the summary shows what Xero actually holds. */
 export async function fetchSummaryRows(xero, plan, log) {
   const byKey = new Map(plan.invoices.map((d) => [d.key, d]));
   const rows = [];
   for (const group of chunk(log.data.invoices, 40)) {
-    const { Invoices } = await xero.get(`Invoices?IDs=${group.map((x) => x.InvoiceID).join(',')}`);
+    const { Invoices } = await xero.get(`Invoices?IDs=${group.map((x) => x.InvoiceID).join(',')}&page=1`);
     const byId = new Map(Invoices.map((inv) => [inv.InvoiceID, inv]));
     for (const rec of group) {
       const inv = byId.get(rec.InvoiceID);
@@ -199,6 +202,7 @@ export async function fetchSummaryRows(xero, plan, log) {
         Key: rec.key, Type: d.type === 'ACCREC' ? 'Invoice' : 'Bill', Number: inv?.InvoiceNumber, Contact: inv?.Contact?.Name,
         Date: d.date, DueDate: d.dueDate, Currency: d.currency, Total: inv?.Total, AmountPaid: inv?.AmountPaid,
         AmountCredited: inv?.AmountCredited, AmountDue: inv?.AmountDue, XeroStatus: inv?.Status, PlannedCategory: d.category,
+        Tracking: describeTracking(inv?.LineItems), PlannedTracking: d.lines.map((l) => (l.tracking ?? []).map((t) => `${t.name}=${t.option}`).join('; ')).join(' | '),
       });
     }
   }

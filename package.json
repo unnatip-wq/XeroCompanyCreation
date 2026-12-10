@@ -10,6 +10,7 @@
     "connect": "node src/connect.js",
     "plan": "node src/seed.js --all --dry-run",
     "seed": "node src/seed.js",
+    "repeating": "node src/repeating.js",
     "cleanup": "node src/cleanup.js"
   },
   "dependencies": {

@@ -5,22 +5,92 @@
       "name": "Nexus Holdings UK Ltd",
       "country": "United Kingdom",
       "baseCurrency": "GBP",
-      "foreignCurrencies": ["USD", "EUR", "INR"],
-      "foreignContactShare": 0.4
+      "foreignCurrencies": [
+        "USD",
+        "EUR",
+        "INR"
+      ],
+      "foreignContactShare": 0.4,
+      "tracking": [
+        {
+          "name": "Region",
+          "options": [
+            "London",
+            "Manchester",
+            "Birmingham",
+            "Edinburgh"
+          ]
+        },
+        {
+          "name": "Department",
+          "options": [
+            "Sales",
+            "Operations",
+            "Finance",
+            "Marketing",
+            "Technology"
+          ]
+        }
+      ],
+      "trackingShare": 0.85
     },
     {
       "key": "us",
       "name": "Nexus Trading US Inc",
       "country": "United States",
       "baseCurrency": "USD",
-      "foreignCurrencies": []
+      "foreignCurrencies": [],
+      "tracking": [
+        {
+          "name": "Region",
+          "options": [
+            "East Coast",
+            "West Coast",
+            "Central",
+            "South"
+          ]
+        },
+        {
+          "name": "Department",
+          "options": [
+            "Sales",
+            "Operations",
+            "Finance",
+            "Marketing",
+            "Technology"
+          ]
+        }
+      ],
+      "trackingShare": 0.85
     },
     {
       "key": "in",
       "name": "Nexus Services India Pvt Ltd",
       "country": "India",
       "baseCurrency": "INR",
-      "foreignCurrencies": []
+      "foreignCurrencies": [],
+      "tracking": [
+        {
+          "name": "Region",
+          "options": [
+            "Mumbai",
+            "Delhi",
+            "Bengaluru",
+            "Chennai"
+          ]
+        },
+        {
+          "name": "Department",
+          "options": [
+            "Sales",
+            "Operations",
+            "Finance",
+            "Marketing",
+            "Technology"
+          ]
+        }
+      ],
+      "trackingShare": 0.85
     }
   ]
 }
