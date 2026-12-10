@@ -57,6 +57,19 @@ npm run seed -- --all --from 2024-01-01 --today 2026-06-07 --seed backfill2024
 
 `--volume <factor>` multiplies the document counts (e.g. `0.25` for a lighter run over a long window).
 
+## Item-based invoices and bills
+
+```bash
+npm run seed -- --all --from 2024-01-01 --volume 0.25 --items --seed items
+```
+
+`--items` first creates the catalogue in `config/dataset.json` (`items`: code, name, sale and purchase
+price; `tracked: true` = tracked inventory) in each org, then uses item codes on every invoice and bill
+line. Tracked items need an inventory and a cost-of-sales account; the org's own are used, else
+`Seed Inventory` / `Seed Cost of Goods Sold` are created. Xero will not approve a sale that takes stock
+below zero, so an approved, paid opening-stock bill (`STOCK-001`) is created first on the window's start
+date with more units than the plan sells. Cleanup voids in reverse order so that bill goes last.
+
 ## Repeating invoices and bills
 
 ```bash

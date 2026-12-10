@@ -65,5 +65,58 @@
     "neverEndingShare": 0.4,
     "draftShare": 0.2,
     "scheduledBillSuppliers": 4
-  }
+  },
+  "items": [
+    {
+      "code": "SVC-CONSULT",
+      "name": "Consulting (per hour)",
+      "salePrice": 120,
+      "buyPrice": 80
+    },
+    {
+      "code": "SVC-SUPPORT",
+      "name": "Monthly support plan",
+      "salePrice": 450,
+      "buyPrice": 300
+    },
+    {
+      "code": "SVC-TRAIN",
+      "name": "Training session",
+      "salePrice": 600,
+      "buyPrice": 350
+    },
+    {
+      "code": "SVC-LICENCE",
+      "name": "Software licence (per user)",
+      "salePrice": 45,
+      "buyPrice": 30
+    },
+    {
+      "code": "PRD-LAPTOP",
+      "name": "Business laptop",
+      "salePrice": 1200,
+      "buyPrice": 850,
+      "tracked": true
+    },
+    {
+      "code": "PRD-MONITOR",
+      "name": "27-inch monitor",
+      "salePrice": 320,
+      "buyPrice": 210,
+      "tracked": true
+    },
+    {
+      "code": "PRD-DOCK",
+      "name": "Docking station",
+      "salePrice": 180,
+      "buyPrice": 110,
+      "tracked": true
+    },
+    {
+      "code": "PRD-CABLES",
+      "name": "Cable and adaptor kit",
+      "salePrice": 25,
+      "buyPrice": 12
+    }
+  ]
 }

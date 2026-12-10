@@ -55,7 +55,8 @@ async function main() {
     await setStatus(xero, 'CreditNotes', 'CreditNotes', data.creditNotes, 'CreditNoteID', () => 'VOIDED');
   }
   if (data.invoices?.length) {
-    await setStatus(xero, 'Invoices', 'Invoices', data.invoices, 'InvoiceID',
+    // Reverse order: opening-stock bills go last, after the invoices that sold the stock are voided.
+    await setStatus(xero, 'Invoices', 'Invoices', [...data.invoices].reverse(), 'InvoiceID',
       (r) => (r.status === 'AUTHORISED' ? 'VOIDED' : 'DELETED'));
   }
   // Xero needs the full journal body to change its status.

@@ -58,8 +58,10 @@ export async function createInvoices(xero, plan, ctx) {
       LineAmountTypes: 'Exclusive',
       Reference: `${runTag} ${d.key}`,
       ...(d.type === 'ACCPAY' ? { InvoiceNumber: `${runTag}-${d.key}` } : {}),
+      // Item lines take their account from the item (tracked stock posts to the inventory account).
       LineItems: d.lines.map((l) => ({
-        Description: l.description, Quantity: l.quantity, UnitAmount: l.unitAmount, AccountCode: lineAccount(d, l, accounts), ...trackingField(l.tracking),
+        Description: l.description, Quantity: l.quantity, UnitAmount: l.unitAmount,
+        ...(l.itemCode ? { ItemCode: l.itemCode } : { AccountCode: lineAccount(d, l, accounts) }), ...trackingField(l.tracking),
       })),
     }));
     const res = await xero.put('Invoices?summarizeErrors=false', { Invoices: payload });
@@ -202,7 +204,7 @@ export async function fetchSummaryRows(xero, plan, log) {
         Key: rec.key, Type: d.type === 'ACCREC' ? 'Invoice' : 'Bill', Number: inv?.InvoiceNumber, Contact: inv?.Contact?.Name,
         Date: d.date, DueDate: d.dueDate, Currency: d.currency, Total: inv?.Total, AmountPaid: inv?.AmountPaid,
         AmountCredited: inv?.AmountCredited, AmountDue: inv?.AmountDue, XeroStatus: inv?.Status, PlannedCategory: d.category,
-        Tracking: describeTracking(inv?.LineItems), PlannedTracking: d.lines.map((l) => (l.tracking ?? []).map((t) => `${t.name}=${t.option}`).join('; ')).join(' | '),
+        Tracking: describeTracking(inv?.LineItems), Items: (inv?.LineItems ?? []).map((l) => l.ItemCode ?? '').join(' | '), PlannedItems: d.lines.map((l) => l.itemCode ?? '').join(' | '), PlannedTracking: d.lines.map((l) => (l.tracking ?? []).map((t) => `${t.name}=${t.option}`).join('; ')).join(' | '),
       });
     }
   }

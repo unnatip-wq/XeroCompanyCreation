@@ -1,5 +1,6 @@
 import { makeRng, addDays, addMonths, endOfMonth, daysBetween, minIso } from './util.js';
 import { applyTracking } from './tracking.js';
+import { buildItemLines, buildStockBills } from './items.js';
 import { CUSTOMER_NAMES, SUPPLIER_NAMES, SALES_ITEMS, PURCHASE_ITEMS, nameList } from './catalog.js';
 
 // Plan category -> Xero invoice status. Paid/overdue/current are all AUTHORISED; payments and dates make the difference.
@@ -75,7 +76,7 @@ function buildContacts(rng, org, names, count, prefix) {
   return contacts;
 }
 
-function buildDocs(rng, { type, total, contacts, ds, statusMix, start, today, items }) {
+function buildDocs(rng, { type, total, contacts, ds, statusMix, start, today, items, lineBuilder = buildLines }) {
   const counts = splitCounts(total, statusMix);
   const categories = rng.shuffle(Object.entries(counts).flatMap(([k, n]) => Array(n).fill(k)));
   const prefix = type === 'ACCREC' ? 'INV' : 'BILL';
@@ -87,7 +88,7 @@ function buildDocs(rng, { type, total, contacts, ds, statusMix, start, today, it
       const dueDate = addDays(date, terms);
       return {
         type, category, status: XERO_STATUS[category], contactKey: contact.key, currency: contact.currency,
-        date, dueDate, lines: buildLines(rng, ds, items, contact.currency),
+        date, dueDate, lines: lineBuilder(rng, ds, items, contact.currency, type),
         payments: buildPayments(rng, category, date, dueDate, today),
       };
     })
@@ -137,7 +138,7 @@ const AVG_DAYS_PER_MONTH = 30.44;
  * `from` overrides the default window of `monthsBack`; volumes scale with the window length.
  * `historical` (window ends before the real today) uses `historicalStatusMix`: nothing can be "not yet due".
  */
-export function buildPlan({ org, ds, today, seed, from, historical = false, volume = 1 }) {
+export function buildPlan({ org, ds, today, seed, from, historical = false, volume = 1, itemMode = false }) {
   const rng = makeRng(`${seed}:${org.key}`);
   const start = from ?? addMonths(today, -ds.monthsBack);
   const scale = (from ? daysBetween(start, today) / AVG_DAYS_PER_MONTH / ds.monthsBack : 1) * volume;
@@ -147,14 +148,16 @@ export function buildPlan({ org, ds, today, seed, from, historical = false, volu
   const contactRng = makeRng(`contacts:${org.key}`);
   const customers = buildContacts(contactRng, org, CUSTOMER_NAMES, ds.customers, 'C');
   const suppliers = buildContacts(contactRng, org, SUPPLIER_NAMES, ds.suppliers, 'S');
-  const common = { ds, start, today };
-  const invoices = buildDocs(rng, { ...common, statusMix, type: 'ACCREC', total: scaled(ds.invoicesPerOrg), contacts: customers, items: SALES_ITEMS });
-  const bills = buildDocs(rng, { ...common, statusMix, type: 'ACCPAY', total: scaled(ds.billsPerOrg), contacts: suppliers, items: PURCHASE_ITEMS });
+  const common = { ds, start, today, ...(itemMode ? { lineBuilder: buildItemLines } : {}) };
+  const invoices = buildDocs(rng, { ...common, statusMix, type: 'ACCREC', total: scaled(ds.invoicesPerOrg), contacts: customers, items: itemMode ? ds.items : SALES_ITEMS });
+  const bills = buildDocs(rng, { ...common, statusMix, type: 'ACCPAY', total: scaled(ds.billsPerOrg), contacts: suppliers, items: itemMode ? ds.items : PURCHASE_ITEMS });
   const creditNotes = [
     ...buildCreditNotes(rng, { ...common, type: 'ACCRECCREDIT', count: scaled(ds.creditNotes.customer), share: ds.creditNotes.allocatedShare, docs: invoices, contacts: customers, items: SALES_ITEMS }),
     ...buildCreditNotes(rng, { ...common, type: 'ACCPAYCREDIT', count: scaled(ds.creditNotes.supplier), share: ds.creditNotes.allocatedShare, docs: bills, contacts: suppliers, items: PURCHASE_ITEMS }),
   ];
   const journals = buildJournals(rng, ds, org, start, today, historical);
   const currencies = [...new Set([org.baseCurrency, ...customers.map((c) => c.currency), ...suppliers.map((c) => c.currency)])];
-  return applyTracking({ org, start, today, seed, currencies, contacts: [...customers, ...suppliers], invoices: [...invoices, ...bills], creditNotes, journals }, seed);
+  const baseSupplier = suppliers.find((c) => c.currency === org.baseCurrency) ?? suppliers[0];
+  const stockBills = itemMode ? buildStockBills({ ds, org, start, today, invoices, supplier: baseSupplier }) : [];
+  return applyTracking({ org, start, today, seed, currencies, contacts: [...customers, ...suppliers], stockBills, invoices: [...invoices, ...bills], creditNotes, journals }, seed);
 }
